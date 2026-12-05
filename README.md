@@ -29,6 +29,7 @@
 - `src/app/admin` — Административен панел за KYC верификации, одобрение на тегления и Outbox одит лог
 - `src/app/api/` — REST API ендпойнти за автентикация, портфейли, KYC документи и администрация
 - `src/components/` — Навигация с ролеви контрол (`Navbar`) и 3D интерактивни карти (`WalletCard3D`, `EscrowFlow3D`)
+- `migrations/` и `prisma/` — Схема и миграции за базата данни
 
 ---
 
@@ -41,13 +42,19 @@ cd campuspay-eur
 npm install
 ```
 
-### 2. Конфигурация на базата данни
-Копирайте `.env.example` в `.env.local` и задайте вашия PostgreSQL адрес:
+### 2. Конфигурация на средата и базата данни
+Копирайте `.env.example` в `.env.local` и задайте `DATABASE_URL` към вашия PostgreSQL сървър:
 ```bash
 cp .env.example .env.local
 ```
 
-### 3. Стартиране в режим на разработка
+Ако използвате Docker, можете да пуснете PostgreSQL с:
+```bash
+docker compose up -d
+```
+*(Уверете се, че базата данни и миграциите от `migrations/` или `prisma/` са приложени преди първото стартиране.)*
+
+### 3. Стартиране на приложението
 ```bash
 npm run dev
 ```
