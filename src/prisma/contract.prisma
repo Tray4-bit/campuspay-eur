@@ -1,0 +1,116 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+model Users {
+  id                 Uuid                                  @id(map: "users_pkey") @default(sql`gen_random_uuid()`)
+  fullName           String(storage: varchar, length: 120) @map("full_name")
+  email              String(storage: varchar, length: 150) @unique(map: "users_email_key")
+  passwordHash       String                                @map("password_hash")
+  faculty            String(storage: varchar, length: 100)
+  role               String(storage: varchar, length: 20)  @default("STUDENT")
+  kycStatus          String(storage: varchar, length: 20)  @default("PENDING") @map("kyc_status")
+  trustScore         Decimal(precision: 3, scale: 2)       @default(5) @map("trust_score")
+  createdAt          DateTime(precision: 6)                @default(now()) @map("created_at")
+  attachments        Attachments[]
+  skills             Skills[]
+  wallets            Wallets?
+  withdrawalRequests WithdrawalRequests[]
+  exchanges          Exchanges[]                           @relation(name: "exchanges_buyer_id_fkey")
+  exchangesExchanges Exchanges[]                           @relation(name: "exchanges_seller_id_fkey")
+
+  @@map("users")
+}
+
+model Attachments {
+  id                   Uuid                                 @id(map: "attachments_pkey") @default(sql`gen_random_uuid()`)
+  userId               Uuid                                 @map("user_id")
+  fileUrl              String                               @map("file_url")
+  fileType             String(storage: varchar, length: 50) @map("file_type")
+  aiVerificationStatus String(storage: varchar, length: 20) @default("PENDING") @map("ai_verification_status")
+  createdAt            DateTime(precision: 6)               @default(now()) @map("created_at")
+  user                 Users                                @relation(fields: [userId], references: [id], onDelete: Cascade, map: "attachments_user_id_fkey", index: false)
+
+  @@map("attachments")
+}
+
+model Skills {
+  id          Uuid                                  @id(map: "skills_pkey") @default(sql`gen_random_uuid()`)
+  userId      Uuid                                  @map("user_id")
+  title       String(storage: varchar, length: 150)
+  description String
+  priceEur    Decimal(precision: 10, scale: 2)      @map("price_eur")
+  category    String(storage: varchar, length: 50)
+  status      String(storage: varchar, length: 20)  @default("ACTIVE")
+  createdAt   DateTime(precision: 6)                @default(now()) @map("created_at")
+  exchanges   Exchanges[]
+  user        Users                                 @relation(fields: [userId], references: [id], onDelete: Cascade, map: "skills_user_id_fkey", index: false)
+
+  @@index([category, status], map: "idx_skills_category_status")
+  @@check(expression: sql`(price_eur > (0)::numeric)`, map: "skills_price_eur_check")
+  @@map("skills")
+}
+
+model Exchanges {
+  id             Uuid                                 @id(map: "exchanges_pkey") @default(sql`gen_random_uuid()`)
+  skillId        Uuid                                 @map("skill_id")
+  buyerId        Uuid                                 @map("buyer_id")
+  sellerId       Uuid                                 @map("seller_id")
+  amountEur      Decimal(precision: 10, scale: 2)     @map("amount_eur")
+  status         String(storage: varchar, length: 25) @default("ESCROW_HELD")
+  co2SavedKg     Decimal(precision: 6, scale: 2)      @default(0) @map("co2_saved_kg")
+  idempotencyKey Uuid                                 @default(sql`gen_random_uuid()`) @unique(map: "exchanges_idempotency_key_key") @map("idempotency_key")
+  createdAt      DateTime(precision: 6)               @default(now()) @map("created_at")
+  completedAt    DateTime(precision: 6)?              @map("completed_at")
+  buyer          Users                                @relation(name: "exchanges_buyer_id_fkey", fields: [buyerId], references: [id], onDelete: Restrict, map: "exchanges_buyer_id_fkey")
+  seller         Users                                @relation(name: "exchanges_seller_id_fkey", fields: [sellerId], references: [id], onDelete: Restrict, map: "exchanges_seller_id_fkey")
+  skill          Skills                               @relation(fields: [skillId], references: [id], onDelete: Restrict, map: "exchanges_skill_id_fkey", index: false)
+
+  @@index([buyerId], map: "idx_exchanges_buyer")
+  @@index([sellerId], map: "idx_exchanges_seller")
+  @@check(expression: sql`(amount_eur > (0)::numeric)`, map: "exchanges_amount_eur_check")
+  @@map("exchanges")
+}
+
+model OutboxEvents {
+  id        Uuid                                  @id(map: "outbox_events_pkey") @default(sql`gen_random_uuid()`)
+  eventType String(storage: varchar, length: 100) @map("event_type")
+  payload   Json(storage: jsonb)
+  processed Boolean                               @default(false)
+  createdAt DateTime(precision: 6)                @default(now()) @map("created_at")
+
+  @@index([processed], map: "idx_outbox_unprocessed", where: sql`(processed = false)`)
+  @@map("outbox_events")
+}
+
+model Wallets {
+  id           Uuid                                @id(map: "wallets_pkey") @default(sql`gen_random_uuid()`)
+  userId       Uuid                                @unique(map: "wallets_user_id_key") @map("user_id")
+  currency     String(storage: varchar, length: 3) @default("EUR")
+  earnedEur    Decimal(precision: 12, scale: 2)    @default(0) @map("earned_eur")
+  purchasedEur Decimal(precision: 12, scale: 2)    @default(0) @map("purchased_eur")
+  lockedEur    Decimal(precision: 12, scale: 2)    @default(0) @map("locked_eur")
+  updatedAt    DateTime(precision: 6)              @default(now()) @map("updated_at")
+  user         Users                               @relation(fields: [userId], references: [id], onDelete: Cascade, map: "wallets_user_id_fkey")
+
+  @@check(expression: sql`(earned_eur >= (0)::numeric)`, map: "wallets_earned_eur_check")
+  @@check(expression: sql`(locked_eur >= (0)::numeric)`, map: "wallets_locked_eur_check")
+  @@check(expression: sql`(purchased_eur >= (0)::numeric)`, map: "wallets_purchased_eur_check")
+  @@map("wallets")
+}
+
+model WithdrawalRequests {
+  id             Uuid                                 @id(map: "withdrawal_requests_pkey") @default(sql`gen_random_uuid()`)
+  userId         Uuid                                 @map("user_id")
+  amountEur      Decimal(precision: 10, scale: 2)     @map("amount_eur")
+  feeAmount      Decimal(precision: 10, scale: 2)     @default(0) @map("fee_amount")
+  payoutAmount   Decimal(precision: 10, scale: 2)     @default(0) @map("payout_amount")
+  status         String(storage: varchar, length: 20) @default("PENDING")
+  idempotencyKey Uuid                                 @default(sql`gen_random_uuid()`) @unique(map: "withdrawal_requests_idempotency_key_key") @map("idempotency_key")
+  adminNote      String?                              @map("admin_note")
+  requestedAt    DateTime(precision: 6)               @default(now()) @map("requested_at")
+  resolvedAt     DateTime(precision: 6)?              @map("resolved_at")
+  user           Users                                @relation(fields: [userId], references: [id], onDelete: Restrict, map: "withdrawal_requests_user_id_fkey", index: false)
+
+  @@check(expression: sql`(amount_eur > (0)::numeric)`, map: "withdrawal_requests_amount_eur_check")
+  @@map("withdrawal_requests")
+}
